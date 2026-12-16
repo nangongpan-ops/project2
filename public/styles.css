@@ -450,6 +450,68 @@ textarea { resize: vertical; min-height: 108px; line-height: 1.65; }
 }
 .toast.is-visible { opacity: 1; transform: translate(-50%, 0); }
 
+/* ---------- 全站点唱机小组件 ---------- */
+.jukebox {
+  display: flex; align-items: center; gap: 10px;
+  padding: 11px 12px; border-radius: 16px;
+  background: var(--bg-input); border: 2px dashed var(--border-card);
+}
+.jukebox-disc {
+  width: 40px; height: 40px; flex-shrink: 0; border-radius: 50%;
+  display: flex; align-items: center; justify-content: center;
+  font-size: 20px; background: var(--bg-card);
+  border: 2px solid var(--border-card);
+}
+.jukebox-disc.is-spinning { animation: vinylSpin 5s linear infinite; }
+.jukebox-meta { flex: 1; min-width: 0; }
+.jukebox-title {
+  font-size: 12px; font-weight: 700; color: var(--text-accent);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.jukebox-artist {
+  font-size: 11px; color: var(--text-muted);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.jukebox-bar {
+  margin-top: 5px; height: 4px; border-radius: 999px;
+  background: var(--border-card); overflow: hidden;
+}
+.jukebox-progress {
+  display: block; width: 0; height: 100%; border-radius: 999px;
+  background-image: linear-gradient(to right, var(--btn-from), var(--btn-to));
+  transition: width .25s linear;
+}
+.jukebox-play {
+  flex-shrink: 0; width: 34px; height: 34px; border-radius: 50%;
+  border: 1px solid transparent; background: var(--bg-card); color: var(--text-accent);
+  display: inline-flex; align-items: center; justify-content: center;
+  transition: color .2s ease, border-color .2s ease, transform .12s ease, opacity .15s ease;
+}
+.jukebox-play:hover { color: var(--text-accent); }
+.jukebox-play:active { transform: scale(.9); }
+.jukebox-play.is-playing {
+  border-color: var(--border-focus); background: var(--success-bg);
+}
+.jukebox-play:disabled { opacity: .45; cursor: not-allowed; }
+
+/* 播放中全站氛围：音符轻轻飘 */
+body.is-music-on::after {
+  content: '🎵';
+  position: fixed; right: 7%; bottom: 18%; z-index: 0;
+  pointer-events: none; font-size: 24px; opacity: .45;
+  animation: noteFloat 5.5s ease-in-out infinite;
+}
+body.is-music-on::before {
+  content: '🎶';
+  position: fixed; left: 5%; top: 32%; z-index: 0;
+  pointer-events: none; font-size: 19px; opacity: .38;
+  animation: noteFloat 7s ease-in-out infinite reverse;
+}
+@keyframes noteFloat {
+  0%, 100% { transform: translateY(0) rotate(-10deg); }
+  50%      { transform: translateY(-26px) rotate(12deg); }
+}
+
 /* ---------- 动画 ---------- */
 @keyframes dotBreath {
   0%, 100% { transform: scale(1); opacity: .85; }

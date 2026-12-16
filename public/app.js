@@ -36,6 +36,8 @@ const I18N = {
     musicSearchBtn: '搜一下',
     musicSearching: '翻唱片中...',
     musicNoResult: '没搜到，换个词吧（或者怪品味太独特）',
+    jukeboxIdleTitle: '点唱机待机中',
+    jukeboxIdleArtist: '点留言里的小唱片试试 🎧',
     musicUse: '选用这首歌',
     musicNoPreview: '这首没有试听片段',
     musicDisabled: '管理员把点唱机锁上了 🔒',
@@ -100,6 +102,8 @@ const I18N = {
     musicSearchBtn: 'Find it',
     musicSearching: 'Digging through records...',
     musicNoResult: 'Nothing found — try another word (or blame your exquisite taste)',
+    jukeboxIdleTitle: 'Jukebox on standby',
+    jukeboxIdleArtist: 'Tap a little vinyl on the messages 🎧',
     musicUse: 'Use this song',
     musicNoPreview: 'No preview available for this track',
     musicDisabled: 'The admin locked the jukebox 🔒',
@@ -213,6 +217,7 @@ const state = {
   searchResults: [],
   currentAudio: null,
   currentPlayingKey: null,
+  currentTrack: null,
   modalPostId: null,
   modalReplyTarget: null,
   adminTargetId: null,
@@ -525,6 +530,8 @@ function renderMusicCard(msgId, music) {
       ${preview
         ? `<button type="button" class="play-btn ${isPlaying ? 'is-playing' : ''}"
              data-action="preview" data-key="${escapeHtml(key)}" data-url="${escapeHtml(preview)}"
+             data-title="${escapeHtml(music.title)}" data-artist="${escapeHtml(music.artist || '')}"
+             data-cover="${escapeHtml(music.cover || '')}"
              aria-label="${isPlaying ? t('musicPause') : t('musicPreview')}"
              title="${isPlaying ? t('musicPause') : t('musicPreview')}">${getPlayIcon(isPlaying)}</button>`
         : '<span style="font-size:12px">🎵</span>'}
@@ -805,6 +812,8 @@ function renderMusicResults() {
     return `
       <div class="track-row ${isPlaying ? 'is-playing-row' : ''}"
            data-action="preview" data-key="${escapeHtml(key)}" data-url="${escapeHtml(preview || '')}"
+           data-title="${escapeHtml(track.title)}" data-artist="${escapeHtml(track.artist || '')}"
+           data-cover="${escapeHtml(track.cover || '')}"
            title="${preview ? t('musicPreview') : t('musicNoPreview')}">
         <div class="track-cover track-cover-fallback" aria-hidden="true">🎵</div>
         <div class="track-meta">
@@ -870,9 +879,44 @@ function clearTrack() {
 function syncAudioUI() {
   renderList();
   if (!document.getElementById('musicSearchResults').classList.contains('hidden')) renderMusicResults();
+  renderJukebox();
+  document.body.classList.toggle(
+    'is-music-on',
+    !!(state.currentAudio && state.currentPlayingKey && !state.currentAudio.paused)
+  );
 }
 
-function toggleAudio(key, url) {
+/* ---------------- 全站点唱机小组件 ---------------- */
+
+function renderJukebox() {
+  const titleEl = document.getElementById('jukeboxTitle');
+  const artistEl = document.getElementById('jukeboxArtist');
+  const discEl = document.getElementById('jukeboxDisc');
+  const playEl = document.getElementById('jukeboxPlay');
+  if (!titleEl || !playEl) return;
+
+  const track = state.currentTrack;
+  const playing = !!(state.currentAudio && state.currentPlayingKey && !state.currentAudio.paused);
+
+  titleEl.textContent = track && track.title ? track.title : t('jukeboxIdleTitle');
+  artistEl.textContent = track && track.artist ? track.artist : t('jukeboxIdleArtist');
+  discEl.classList.toggle('is-spinning', playing);
+  playEl.innerHTML = getPlayIcon(playing);
+  playEl.setAttribute('aria-label', playing ? t('musicPause') : t('musicPreview'));
+  playEl.disabled = !state.currentAudio;
+  playEl.classList.toggle('is-playing', playing);
+}
+
+function updateJukeboxProgress() {
+  const bar = document.getElementById('jukeboxProgress');
+  const audio = state.currentAudio;
+  if (!bar || !audio) return;
+  const duration = audio.duration || 30;
+  const pct = Math.min(100, Math.max(0, (audio.currentTime / duration) * 100));
+  bar.style.width = `${pct}%`;
+}
+
+function toggleAudio(key, url, meta) {
   const safe = safeHttpUrl(url);
   if (!safe) {
     toast(t('musicNoPreview'));
@@ -900,9 +944,12 @@ function toggleAudio(key, url) {
   document.body.appendChild(audio);
   state.currentAudio = audio;
   state.currentPlayingKey = key;
+  state.currentTrack = meta || state.currentTrack || { title: '', artist: '' };
   audio.addEventListener('play', syncAudioUI);
   audio.addEventListener('pause', syncAudioUI);
-  audio.addEventListener('ended', () => { state.currentPlayingKey = null; syncAudioUI(); });
+  // 播完保留 currentTrack / key：点唱机可以原地重播
+  audio.addEventListener('ended', () => syncAudioUI());
+  audio.addEventListener('timeupdate', updateJukeboxProgress);
   audio.addEventListener('error', () => {
     toast(t('musicPlayFail'));
     state.currentPlayingKey = null;
@@ -1213,7 +1260,21 @@ function bindEvents() {
       case 'search-music': searchMusic(); break;
       case 'select-track': selectTrack(Number(idx)); break;
       case 'clear-track': clearTrack(); break;
-      case 'preview': toggleAudio(key, url); break;
+      case 'preview':
+        toggleAudio(key, url, {
+          title: el.dataset.title || '',
+          artist: el.dataset.artist || '',
+          cover: el.dataset.cover || '',
+        });
+        break;
+      case 'jukebox-toggle': {
+        if (state.currentAudio && state.currentPlayingKey) {
+          if (state.currentAudio.paused) state.currentAudio.play().catch(() => {});
+          else state.currentAudio.pause();
+          syncAudioUI();
+        }
+        break;
+      }
       case 'load-more': loadMore(); break;
       case 'open': openModal(Number(id)); break;
       case 'open-reply': openModal(Number(id), true); break;
@@ -1279,6 +1340,7 @@ async function init() {
   applyStaticTranslations();
   bindEvents();
   restoreAdminSession();
+  renderJukebox();
 
   try {
     state.config = await api('/config');

@@ -80,6 +80,17 @@
       <button type="button" class="primary-btn" id="submitBtn" data-action="submit-message">
         <span id="sendBtnText">发射信号 🚀</span>
       </button>
+
+      <!-- 全站点唱机：任何地方点试听，都会在这里同步显示 -->
+      <div class="jukebox" id="jukebox">
+        <div class="jukebox-disc" id="jukeboxDisc" aria-hidden="true">💿</div>
+        <div class="jukebox-meta">
+          <div class="jukebox-title" id="jukeboxTitle"></div>
+          <div class="jukebox-artist" id="jukeboxArtist"></div>
+          <div class="jukebox-bar" aria-hidden="true"><span class="jukebox-progress" id="jukeboxProgress"></span></div>
+        </div>
+        <button type="button" class="jukebox-play" id="jukeboxPlay" data-action="jukebox-toggle" aria-label="播放/暂停"></button>
+      </div>
     </aside>
 
     <!-- 右侧：留言卡片区 -->
