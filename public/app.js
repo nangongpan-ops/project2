@@ -46,6 +46,7 @@ const I18N = {
     musicPreview: '试听',
     musicPause: '暂停',
     musicPlayFail: '这首歌闹脾气了，暂时放不出来 🎧',
+    musicTapAgain: '再点一下就能听啦 🎵（首次播放需要点亮权限）',
     sendBtn: '发射信号 🚀',
     sendingBtn: '正在点火...',
     latestSignals: '🍿 村口最新热闹',
@@ -112,6 +113,7 @@ const I18N = {
     musicPreview: 'Listen',
     musicPause: 'Pause',
     musicPlayFail: 'This track is being dramatic today 🎧',
+    musicTapAgain: 'Tap once more to play 🎵 (first play needs a tap to unlock)',
     sendBtn: 'Launch signal 🚀',
     sendingBtn: 'Igniting...',
     latestSignals: '🍿 Fresh off the board',
@@ -916,6 +918,68 @@ function updateJukeboxProgress() {
   bar.style.width = `${pct}%`;
 }
 
+/* ---- 音频引擎（移动端兼容：iOS Safari / 微信内置浏览器） ----
+ * 关键经验：
+ * 1. 复用单例 audio 元素换源播放，比每次 new Audio() 成功率高得多（iOS 实测）
+ * 2. 千万不要在设置 src 后手动调 load() —— 它会打断进行中的加载，
+ *    让紧接着的 play() 以 AbortError 被拒绝（手机弱网下几乎必现）
+ * 3. iOS / 微信 X5 内核要求首次播放前先用用户手势"解锁"音频权限
+ */
+const SILENT_AUDIO_SRC =
+  'data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQAAAAA=';
+let mobileAudioUnlocked = false;
+
+function initMobileAudioUnlock() {
+  const unlock = () => {
+    if (mobileAudioUnlocked) return;
+    const silent = new Audio(SILENT_AUDIO_SRC);
+    silent.volume = 0;
+    const done = () => { mobileAudioUnlocked = true; };
+    silent.addEventListener('ended', done, { once: true });
+    silent.play().then(done).catch(() => { /* 解锁失败不影响后续手势内播放 */ });
+  };
+  document.addEventListener('touchstart', unlock, { passive: true });
+  document.addEventListener('click', unlock);
+  // 微信 Android X5 内核：WeixinJSBridgeReady 之后音频能力才可用
+  if (/MicroMessenger/i.test(navigator.userAgent)) {
+    document.addEventListener('WeixinJSBridgeReady', unlock, false);
+  }
+}
+
+function ensureAudioElement() {
+  if (state.currentAudio) return state.currentAudio;
+  const audio = new Audio();
+  audio.preload = 'auto';
+  audio.setAttribute('playsinline', '');
+  audio.setAttribute('webkit-playsinline', '');
+  document.body.appendChild(audio);
+  audio.addEventListener('play', syncAudioUI);
+  audio.addEventListener('pause', syncAudioUI);
+  // 播完保留 currentTrack / key：点唱机可以原地重播
+  audio.addEventListener('ended', () => syncAudioUI());
+  audio.addEventListener('timeupdate', updateJukeboxProgress);
+  state.currentAudio = audio;
+  return audio;
+}
+
+function playCurrent() {
+  const audio = state.currentAudio;
+  if (!audio) return;
+  const attempt = audio.play();
+  if (attempt && typeof attempt.catch === 'function') {
+    attempt.catch((err) => {
+      if (err && err.name === 'NotAllowedError') {
+        // 被自动播放策略拦截：不清 key，引导用户再点一次即可恢复
+        toast(t('musicTapAgain'));
+      } else {
+        toast(t('musicPlayFail'));
+        state.currentPlayingKey = null;
+        syncAudioUI();
+      }
+    });
+  }
+}
+
 function toggleAudio(key, url, meta) {
   const safe = safeHttpUrl(url);
   if (!safe) {
@@ -924,45 +988,19 @@ function toggleAudio(key, url, meta) {
   }
 
   if (state.currentPlayingKey === key && state.currentAudio) {
-    if (state.currentAudio.paused) state.currentAudio.play().catch(() => {});
+    if (state.currentAudio.paused) playCurrent();
     else state.currentAudio.pause();
     syncAudioUI();
     return;
   }
 
-  if (state.currentAudio) {
-    state.currentAudio.pause();
-    state.currentAudio.currentTime = 0;
-    if (state.currentAudio.parentNode) state.currentAudio.parentNode.removeChild(state.currentAudio);
-  }
-
-  // iOS Safari / 微信内置浏览器要求 play() 必须在用户手势调用栈内同步触发，
-  // 且把 audio 元素挂进 DOM 后播放成功率显著更高
-  const audio = new Audio(safe);
-  audio.preload = 'auto';
-  audio.setAttribute('playsinline', '');
-  document.body.appendChild(audio);
-  state.currentAudio = audio;
+  const audio = ensureAudioElement();
+  audio.pause();
+  // 复用同一元素换源；不手动 load()，play() 会接管加载流程
+  audio.src = safe;
   state.currentPlayingKey = key;
   state.currentTrack = meta || state.currentTrack || { title: '', artist: '' };
-  audio.addEventListener('play', syncAudioUI);
-  audio.addEventListener('pause', syncAudioUI);
-  // 播完保留 currentTrack / key：点唱机可以原地重播
-  audio.addEventListener('ended', () => syncAudioUI());
-  audio.addEventListener('timeupdate', updateJukeboxProgress);
-  audio.addEventListener('error', () => {
-    toast(t('musicPlayFail'));
-    state.currentPlayingKey = null;
-    syncAudioUI();
-  });
-  try {
-    audio.load();
-  } catch { /* 部分 WebView 不支持，忽略 */ }
-  audio.play().catch(() => {
-    toast(t('musicPlayFail'));
-    state.currentPlayingKey = null;
-    syncAudioUI();
-  });
+  playCurrent();
   syncAudioUI();
 }
 
@@ -1336,6 +1374,7 @@ function bindEvents() {
 
 async function init() {
   initTheme();
+  initMobileAudioUnlock();
   document.documentElement.lang = state.lang === 'zh' ? 'zh-CN' : 'en';
   applyStaticTranslations();
   bindEvents();
