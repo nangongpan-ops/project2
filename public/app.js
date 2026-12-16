@@ -929,6 +929,36 @@ const SILENT_AUDIO_SRC =
   'data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQAAAAA=';
 let mobileAudioUnlocked = false;
 
+/** 移除 Netlify 免费套餐边缘注入的「Powered by Netlify」推广徽章/弹窗（隔离 iframe 渲染） */
+function initBadgeRemover() {
+  const isBadgeNode = (node) => {
+    if (node.nodeType !== 1) return false;
+    const tag = node.tagName || '';
+    const src = (node.getAttribute && node.getAttribute('src')) || '';
+    const id = node.id || '';
+    const cls = typeof node.className === 'string' ? node.className : '';
+    return (
+      (tag === 'IFRAME' && /netlify\./i.test(src)) ||
+      /^netlify/i.test(tag) ||
+      /netlify[-_]?badge|netlify[-_]?hud|netlify[-_]?cta/i.test(`${id} ${cls}`)
+    );
+  };
+  const sweep = (root) => {
+    if (!root.querySelectorAll) return;
+    root.querySelectorAll('iframe[src*="netlify."], [id*="netlify" i], [class*="netlify-badge" i], [class*="netlify-hud" i]')
+      .forEach((el) => el.remove());
+  };
+  sweep(document);
+  new MutationObserver((mutations) => {
+    for (const m of mutations) {
+      m.addedNodes.forEach((n) => {
+        if (isBadgeNode(n)) n.remove();
+        else if (n.nodeType === 1) sweep(n);
+      });
+    }
+  }).observe(document.documentElement, { childList: true, subtree: true });
+}
+
 function initMobileAudioUnlock() {
   const unlock = () => {
     if (mobileAudioUnlocked) return;
@@ -1375,6 +1405,7 @@ function bindEvents() {
 async function init() {
   initTheme();
   initMobileAudioUnlock();
+  initBadgeRemover();
   document.documentElement.lang = state.lang === 'zh' ? 'zh-CN' : 'en';
   applyStaticTranslations();
   bindEvents();
