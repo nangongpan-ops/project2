@@ -1,6 +1,9 @@
 # Netlify 配置：静态前端由 CDN 直接服务，/api/* 由 Netlify Server（常驻 Express）承接
 [build]
   publish = "public"
+  # Netlify Server 运行时读不到 netlify.toml 的环境变量（官方规则：toml 只在构建期生效）。
+  # 构建时生成驱动标记文件，运行时由 server/repository.js 探测并切换到 Blobs 数据层。
+  command = "node -e \"require('node:fs').writeFileSync('netlify/server/runtime-driver.json', JSON.stringify({ driver: 'blobs', via: 'netlify-build' }))\""
 
 # Netlify 运行环境变量（也可以在站点 UI 的 Environment variables 里覆盖）
 [context.production.environment]

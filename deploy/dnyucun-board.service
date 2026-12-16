@@ -11,6 +11,8 @@ Group=dnyucunboard
 WorkingDirectory=/opt/dnyucun-board
 EnvironmentFile=/opt/dnyucun-board/.env
 Environment=NODE_ENV=production
+# 显式强制 SQLite：即使仓库里存在 Netlify 构建产物标记，自有服务器也不许走 Blobs
+Environment=REPO_DRIVER=sqlite
 
 ExecStart=/usr/bin/node /opt/dnyucun-board/server/index.js
 ExecReload=/bin/kill -HUP $MAINPID

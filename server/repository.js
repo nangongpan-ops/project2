@@ -1,5 +1,8 @@
 'use strict';
 
+const fs = require('node:fs');
+const path = require('node:path');
+
 /**
  * 数据层选择器：
  *  - REPO_DRIVER=blobs  → 强制 Netlify Blobs
@@ -11,10 +14,46 @@
  */
 
 function pickDriver() {
+  // 1) 显式指定优先级最高（轻量云 systemd / 本地测试可强制覆盖一切探测）
   const forced = process.env.REPO_DRIVER;
   if (forced === 'blobs') return 'blobs';
   if (forced === 'sqlite') return 'sqlite';
-  if (process.env.CONTEXT || process.env.NETLIFY === 'true') return 'blobs';
+
+  // 2) Netlify 运行时注入的信号。
+  //    注意：netlify.toml 的 [context.*.environment] 只在构建期生效，
+  //    运行时读不到它，所以必须靠平台运行时自带的变量识别。
+  if (
+    process.env.CONTEXT ||
+    process.env.NETLIFY === 'true' ||
+    process.env.NETLIFY_BLOBS_CONTEXT ||
+    process.env.DEPLOY_PRIME_URL ||
+    process.env.DEPLOY_URL ||
+    (process.env.URL || '').includes('netlify')
+  ) {
+    return 'blobs';
+  }
+
+  // 3) 构建期标记文件（netlify.toml 的 build.command 生成）。
+  //    仅在 production 环境采纳：本地开发不生成也不生效，仍走 SQLite。
+  if (process.env.NODE_ENV === 'production') {
+    let dir = __dirname; // server/（打包后为 netlify/server/）
+    for (let i = 0; i < 4 && dir !== path.dirname(dir); i += 1) {
+      for (const marker of [
+        path.join(dir, 'runtime-driver.json'),
+        path.join(dir, 'netlify', 'server', 'runtime-driver.json'),
+      ]) {
+        try {
+          if (JSON.parse(fs.readFileSync(marker, 'utf8')).driver === 'blobs') {
+            return 'blobs';
+          }
+        } catch {
+          /* 文件不存在，继续向上找 */
+        }
+      }
+      dir = path.dirname(dir);
+    }
+  }
+
   return 'sqlite';
 }
 
