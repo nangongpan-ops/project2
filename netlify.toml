@@ -22,3 +22,11 @@
   REPO_DRIVER = "blobs"
   TRUST_PROXY = "true"
   SEED_ON_EMPTY = "false"
+
+# 内容安全策略：屏蔽 Netlify 免费套餐强制注入的「Powered by Netlify」推广徽章
+# （徽章在来自 app.netlify.com 的隔离 iframe 里渲染，frame-src 'self' 使其无法加载；
+#   本站零 iframe、零内联脚本、零 CDN 依赖，此策略对自身功能无任何影响）
+[[headers]]
+  for = "/*"
+  [headers.values]
+    Content-Security-Policy = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; media-src 'self' https:; connect-src 'self' https:; frame-src 'self'; frame-ancestors 'self'; base-uri 'self'; form-action 'self'"
