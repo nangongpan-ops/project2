@@ -1,0 +1,24 @@
+{
+  "name": "dnyucun-board",
+  "version": "1.0.0",
+  "private": true,
+  "description": "自包含的公共留言板平台：Node.js + Express + SQLite + SSE，可直接部署到任意云服务器",
+  "main": "server/index.js",
+  "scripts": {
+    "start": "node server/index.js",
+    "dev": "node --watch server/index.js",
+    "db:init": "node scripts/init-db.js",
+    "db:seed": "node scripts/seed.js",
+    "db:backup": "node scripts/backup.js",
+    "data:export": "node scripts/export-data.js",
+    "data:import": "node scripts/import-data.js",
+    "smoke": "node scripts/smoke-test.js",
+    "check": "node --check server/index.js && node --check server/routes.js && node --check public/app.js"
+  },
+  "engines": {
+    "node": ">=22.5.0"
+  },
+  "dependencies": {
+    "express": "^4.21.2"
+  }
+}

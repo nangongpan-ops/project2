@@ -1,0 +1,133 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="light">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="description" content="一个公开的社区留言板：写下想法、配一首歌、和有趣的人隔空对话。">
+  <meta name="theme-color" content="#fffaf2">
+  <title>公开留言板 · DN余村数字游民社区</title>
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg">
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+  <div class="bg-dots" aria-hidden="true"></div>
+  <div class="glow glow-a" aria-hidden="true"></div>
+  <div class="glow glow-b" aria-hidden="true"></div>
+  <div class="doodles" aria-hidden="true">
+    <span class="doodle d1">✦</span>
+    <span class="doodle d2">🍡</span>
+    <span class="doodle d3">☁️</span>
+    <span class="doodle d4">✿</span>
+    <span class="doodle d5">📡</span>
+  </div>
+
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand">
+        <div class="brand-line">
+          <span class="mascot" aria-hidden="true">🐣</span>
+          <span id="siteName">DN余村数字游民社区</span>
+        </div>
+        <h1 id="siteTitle">公开留言板</h1>
+      </div>
+      <div class="topbar-divider" aria-hidden="true"></div>
+      <p class="tagline" id="siteTagline">在这里发信号，不保证有人回，但保证有人偷看 👀</p>
+
+      <div class="top-actions">
+        <span class="sync-pill" id="syncPill" title="实时同步状态">
+          <span class="sync-dot" aria-hidden="true"></span>
+          <span id="syncText">正在连天线...</span>
+        </span>
+        <button type="button" class="icon-btn" data-action="toggle-lang" title="Switch Language / 切换语言" aria-label="切换语言">🌐</button>
+        <button type="button" class="icon-btn" data-action="toggle-theme" title="Switch Theme / 切换主题" aria-label="切换主题">🎨</button>
+        <button type="button" class="icon-btn" data-action="admin-login" id="adminLoginBtn" title="Admin Login / 管理员登录" aria-label="管理员登录">🔑</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="layout">
+    <!-- 左侧：发布控制台 -->
+    <aside class="composer card">
+      <div class="composer-main">
+        <h2 class="composer-title" id="composerTitle">✍️ 往村口小黑板贴一张</h2>
+        <p class="composer-slogan" id="composerSlogan">本黑板不负责保管秘密，但负责保管快乐 🍡</p>
+
+        <div class="field">
+          <label for="nickname" id="nicknameLabel">你的江湖名号</label>
+          <input type="text" id="nickname" maxlength="32" autocomplete="off"
+                 placeholder="例如：大可（留空默认匿名）">
+        </div>
+
+        <div class="field">
+          <label for="content" id="contentLabel">想说点啥</label>
+          <textarea id="content" rows="5" maxlength="2000"
+                    placeholder="吐槽、许愿、找饭搭子，或者单纯发个呆..."></textarea>
+          <div class="counter"><span id="charCount">0</span> / <span id="charMax">2000</span></div>
+        </div>
+
+        <div class="field" id="musicField">
+          <label for="musicSearchInput" id="musicLabel">🎵 配个 BGM（可选，但很加分）</label>
+          <div class="music-search-row">
+            <input type="text" id="musicSearchInput" autocomplete="off"
+                   placeholder="输入歌名或歌手搜索...">
+            <button type="button" class="ghost-btn" data-action="search-music" id="musicSearchBtn">搜一下</button>
+          </div>
+          <div id="selectedTrackBox" class="hidden"></div>
+          <div id="musicSearchResults" class="music-results hidden"></div>
+        </div>
+      </div>
+
+      <button type="button" class="primary-btn" id="submitBtn" data-action="submit-message">
+        <span id="sendBtnText">发射信号 🚀</span>
+      </button>
+    </aside>
+
+    <!-- 右侧：留言卡片区 -->
+    <section class="board">
+      <div class="board-head">
+        <h2><span id="latestSignals">🍿 村口最新热闹</span> <span class="count-badge" id="totalBadge"></span></h2>
+        <div class="board-tools">
+          <input type="search" id="messageSearch" class="search-input" autocomplete="off"
+                 placeholder="翻翻小黑板..." aria-label="搜索留言">
+        </div>
+      </div>
+
+      <div class="card-grid" id="messageList">
+        <div class="loading-state" id="loadingInitial">📡 正在竖起耳朵...</div>
+      </div>
+
+      <div class="load-more-wrap hidden" id="loadMoreContainer">
+        <button type="button" class="load-more-btn" id="loadMoreBtn" data-action="load-more">
+          <span id="loadMoreText">再往下翻翻 👇</span>
+        </button>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer" id="siteFooter">用 ❤️ 和一点点摸鱼时间糊出来的 · DN余村</footer>
+
+  <!-- 详情 / 回复浮层 -->
+  <div class="modal hidden" id="modal" role="dialog" aria-modal="true" aria-label="留言详情">
+    <div class="modal-backdrop" data-action="close-modal"></div>
+    <div class="modal-card" id="modalBody"></div>
+  </div>
+
+  <!-- 管理员暗号浮层 -->
+  <div class="modal hidden" id="adminModal" role="dialog" aria-modal="true" aria-label="管理员验证">
+    <div class="modal-backdrop" data-action="admin-cancel"></div>
+    <div class="modal-card admin-card">
+      <h3 id="adminTitle">🔐 管理员登录</h3>
+      <p class="admin-desc" id="adminDesc">输入暗号，验证通过后这个浏览器会记住你。</p>
+      <input type="password" id="adminTokenInput" class="admin-input" placeholder="ADMIN_TOKEN" autocomplete="off">
+      <div class="admin-actions">
+        <button type="button" class="ghost-btn" data-action="admin-cancel" id="adminCancelText">算了</button>
+        <button type="button" class="danger-btn" data-action="admin-confirm" id="adminConfirmText">登录</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+  <script src="/app.js" defer></script>
+</body>
+</html>

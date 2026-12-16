@@ -1,0 +1,34 @@
+[Unit]
+Description=dnyucun-board 公共留言板 (Node.js + Express + SQLite)
+Documentation=file:///opt/dnyucun-board/docs/DEPLOYMENT.md
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=dnyucunboard
+Group=dnyucunboard
+WorkingDirectory=/opt/dnyucun-board
+EnvironmentFile=/opt/dnyucun-board/.env
+Environment=NODE_ENV=production
+
+ExecStart=/usr/bin/node /opt/dnyucun-board/server/index.js
+ExecReload=/bin/kill -HUP $MAINPID
+
+Restart=always
+RestartSec=5
+TimeoutStopSec=15
+KillSignal=SIGTERM
+
+StandardOutput=append:/var/log/dnyucun-board/out.log
+StandardError=append:/var/log/dnyucun-board/error.log
+
+# 安全加固
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/opt/dnyucun-board/data
+
+[Install]
+WantedBy=multi-user.target

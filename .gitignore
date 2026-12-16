@@ -1,0 +1,17 @@
+node_modules/
+npm-debug.log*
+.env
+.env.local
+data/
+*.db
+*.db-wal
+*.db-shm
+logs/
+coverage/
+.DS_Store
+Thumbs.db
+dist/
+.idea/
+.vscode/
+
+.deploy-tmp/

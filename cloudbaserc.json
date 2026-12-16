@@ -1,0 +1,13 @@
+{
+  "envId": "dnyucun-d2gjkufj6375e4617",
+  "servers": [
+    {
+      "type": "node",
+      "name": "dnyucun-board",
+      "path": "."
+    }
+  ],
+  "cloudrun": {
+    "name": "dnyucun-board"
+  }
+}

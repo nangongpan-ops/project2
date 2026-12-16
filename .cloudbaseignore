@@ -1,0 +1,21 @@
+# CloudBase 云托管源码构建：上传包排除项
+# 镜像由 Dockerfile 显式 COPY server/ public/ scripts/ 构建，无需上传以下内容
+node_modules/
+data/
+*.db
+*.db-wal
+*.db-shm
+.env
+.env.*
+!.env.example
+.git/
+.gitignore
+docs/
+deploy/
+nginx/
+generated-images/
+generated-videos/
+preview-shot.png
+npm-debug.log*
+.DS_Store
+Thumbs.db
