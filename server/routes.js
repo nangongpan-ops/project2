@@ -4,7 +4,6 @@ const crypto = require('node:crypto');
 const express = require('express');
 const config = require('./config');
 const repo = require('./repository');
-const { getDriverKind } = require('./db');
 const { searchTracks } = require('./music');
 const { addClient, broadcast, clientCount } = require('./sse');
 const {
@@ -27,21 +26,26 @@ const startedAt = Date.now();
 
 // ---------- 运维 / 配置 ----------
 
-router.get('/health', (req, res) => {
-  res.json({
-    status: 'ok',
-    version: config.VERSION,
-    env: config.NODE_ENV,
-    driver: getDriverKind(),
-    uptimeSeconds: Math.floor((Date.now() - startedAt) / 1000),
-    time: new Date().toISOString(),
-    sseClients: clientCount(),
-    db: repo.countMessages(),
-    features: {
-      admin: Boolean(config.ADMIN_TOKEN),
-      music: config.MUSIC_ENABLED,
-    },
-  });
+router.get('/health', async (req, res) => {
+  try {
+    res.json({
+      status: 'ok',
+      version: config.VERSION,
+      env: config.NODE_ENV,
+      driver: repo.driverKind,
+      uptimeSeconds: Math.floor((Date.now() - startedAt) / 1000),
+      time: new Date().toISOString(),
+      sseClients: clientCount(),
+      db: await repo.countMessages(),
+      features: {
+        admin: Boolean(config.ADMIN_TOKEN),
+        music: config.MUSIC_ENABLED,
+      },
+    });
+  } catch (err) {
+    console.error('[health]', err);
+    res.status(500).json({ status: 'degraded', error: err.message });
+  }
 });
 
 router.get('/config', (req, res) => {
@@ -67,23 +71,33 @@ router.get('/events', (req, res) => {
 
 // ---------- 留言读取 ----------
 
-router.get('/messages', (req, res) => {
-  const result = repo.listRoots({
-    limit: req.query.limit,
-    before: req.query.before,
-    q: req.query.q,
-  });
-  res.json(result);
+router.get('/messages', async (req, res) => {
+  try {
+    const result = await repo.listRoots({
+      limit: req.query.limit,
+      before: req.query.before,
+      q: req.query.q,
+    });
+    res.json(result);
+  } catch (err) {
+    console.error('[messages]', err);
+    res.status(500).json({ error: '读取留言失败，稍后再试' });
+  }
 });
 
-router.get('/messages/:id', (req, res) => {
-  const item = repo.getMessage(req.params.id);
-  if (!item) return res.status(404).json({ error: '这条信号已经消失了' });
-  res.json({ item });
+router.get('/messages/:id', async (req, res) => {
+  try {
+    const item = await repo.getMessage(req.params.id);
+    if (!item) return res.status(404).json({ error: '这条信号已经消失了' });
+    res.json({ item });
+  } catch (err) {
+    console.error('[messages/:id]', err);
+    res.status(500).json({ error: '读取留言失败，稍后再试' });
+  }
 });
 
 /** 当前访客在已加载消息上的表态（用于按钮高亮） */
-router.get('/reactions', (req, res) => {
+router.get('/reactions', async (req, res) => {
   const voter = validateVoter(req.query.voter);
   if (!voter) return res.status(400).json({ error: '缺少有效的访客标识' });
 
@@ -93,32 +107,47 @@ router.get('/reactions', (req, res) => {
     .filter((v) => Number.isInteger(v) && v > 0)
     .slice(0, 200);
 
-  res.json({ reactions: repo.getReactionsFor(voter, ids) });
+  try {
+    res.json({ reactions: await repo.getReactionsFor(voter, ids) });
+  } catch (err) {
+    console.error('[reactions]', err);
+    res.status(500).json({ error: '读取表态失败，稍后再试' });
+  }
 });
 
 // ---------- 留言写入 ----------
 
-router.post('/messages', writeLimiter, (req, res) => {
+router.post('/messages', writeLimiter, async (req, res) => {
   const check = validateMessage(req.body);
   if (!check.ok) return res.status(400).json({ error: check.error });
 
-  const item = repo.createMessage(check.data);
-  broadcast('created', { id: item.id });
-  res.status(201).json({ item });
+  try {
+    const item = await repo.createMessage(check.data);
+    broadcast('created', { id: item.id });
+    res.status(201).json({ item });
+  } catch (err) {
+    console.error('[createMessage]', err);
+    res.status(500).json({ error: '发布失败，稍后再试' });
+  }
 });
 
-router.post('/messages/:id/replies', writeLimiter, (req, res) => {
+router.post('/messages/:id/replies', writeLimiter, async (req, res) => {
   const check = validateReply(req.body);
   if (!check.ok) return res.status(400).json({ error: check.error });
 
-  const item = repo.createReply({ parentId: Number(req.params.id), ...check.data });
-  if (!item) return res.status(404).json({ error: '要回复的原留言不存在' });
+  try {
+    const item = await repo.createReply({ parentId: Number(req.params.id), ...check.data });
+    if (!item) return res.status(404).json({ error: '要回复的原留言不存在' });
 
-  broadcast('reply', { id: item.id, parentId: item.parent_id });
-  res.status(201).json({ item });
+    broadcast('reply', { id: item.id, parentId: item.parent_id });
+    res.status(201).json({ item });
+  } catch (err) {
+    console.error('[createReply]', err);
+    res.status(500).json({ error: '回复失败，稍后再试' });
+  }
 });
 
-router.post('/messages/:id/reactions', writeLimiter, (req, res) => {
+router.post('/messages/:id/reactions', writeLimiter, async (req, res) => {
   const body = req.body && typeof req.body === 'object' ? req.body : {};
   const voter = validateVoter(body.voterId);
   if (!voter) return res.status(400).json({ error: '缺少有效的访客标识' });
@@ -126,20 +155,47 @@ router.post('/messages/:id/reactions', writeLimiter, (req, res) => {
     return res.status(400).json({ error: '表态类型不正确' });
   }
 
-  const result = repo.setReaction(Number(req.params.id), voter, body.type);
-  if (!result) return res.status(404).json({ error: '这条信号已经消失了' });
+  try {
+    const result = await repo.setReaction(Number(req.params.id), voter, body.type);
+    if (!result) return res.status(404).json({ error: '这条信号已经消失了' });
 
-  broadcast('reaction', { id: result.id });
-  res.json(result);
+    broadcast('reaction', { id: result.id });
+    res.json(result);
+  } catch (err) {
+    console.error('[setReaction]', err);
+    res.status(500).json({ error: '表态失败，稍后再试' });
+  }
 });
 
-// ---------- 管理员删除 ----------
+// ---------- 管理员操作 ----------
 
-router.delete('/messages/:id', requireAdmin, (req, res) => {
-  const ok = repo.deleteMessage(req.params.id);
-  if (!ok) return res.status(404).json({ error: '这条信号已经消失了' });
-  broadcast('deleted', { id: Number(req.params.id) });
-  res.json({ ok: true });
+router.delete('/messages/:id', requireAdmin, async (req, res) => {
+  try {
+    const ok = await repo.deleteMessage(req.params.id);
+    if (!ok) return res.status(404).json({ error: '这条信号已经消失了' });
+    broadcast('deleted', { id: Number(req.params.id) });
+    res.json({ ok: true });
+  } catch (err) {
+    console.error('[deleteMessage]', err);
+    res.status(500).json({ error: '删除失败，稍后再试' });
+  }
+});
+
+/** 管理员批量导入留言（迁移用）：body = { posts: [...], replace?: true } */
+router.post('/admin/import', requireAdmin, async (req, res) => {
+  const body = req.body && typeof req.body === 'object' ? req.body : {};
+  const posts = Array.isArray(body.posts) ? body.posts : null;
+  if (!posts) return res.status(400).json({ error: '需要 { posts: [...] } 格式' });
+  if (posts.length > 5000) return res.status(400).json({ error: '单次最多导入 5000 条' });
+
+  try {
+    const result = await repo.bulkImport(posts, { replace: Boolean(body.replace) });
+    broadcast('created', { imported: result.addedPosts });
+    res.json({ ok: true, ...result });
+  } catch (err) {
+    console.error('[admin/import]', err);
+    res.status(500).json({ error: '导入失败：' + err.message });
+  }
 });
 
 /** 管理员登录窗口的验证接口（前端登录弹窗调用） */

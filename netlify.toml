@@ -1,0 +1,21 @@
+# Netlify 配置：静态前端由 CDN 直接服务，/api/* 由 Netlify Server（常驻 Express）承接
+[build]
+  publish = "public"
+
+# Netlify 运行环境变量（也可以在站点 UI 的 Environment variables 里覆盖）
+[context.production.environment]
+  REPO_DRIVER = "blobs"
+  TRUST_PROXY = "true"
+  SEED_ON_EMPTY = "true"
+  NODE_ENV = "production"
+  # ADMIN_TOKEN 请在 Netlify 站点 UI → Environment variables 中私密设置，不要写进本文件
+
+[context.deploy-preview.environment]
+  REPO_DRIVER = "blobs"
+  TRUST_PROXY = "true"
+  SEED_ON_EMPTY = "false"
+
+[context.branch-deploy.environment]
+  REPO_DRIVER = "blobs"
+  TRUST_PROXY = "true"
+  SEED_ON_EMPTY = "false"
