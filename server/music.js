@@ -18,13 +18,15 @@ function hasCJK(str) {
   return /[\u3400-\u4dbf\u4e00-\u9fff\u3040-\u30ff\uac00-\ud7af]/.test(str);
 }
 
-async function queryItunes(q, country) {
+async function queryItunes(q, country, attribute) {
   const params = new URLSearchParams({
     term: q,
     entity: 'song',
     limit: '12',
     country,
   });
+  // attribute=artistTerm：限定「歌手名」精确匹配，避免搜歌手时混入其他人的歌
+  if (attribute) params.set('attribute', attribute);
   const url = `${config.MUSIC_API_BASE}/search?${params.toString()}`;
 
   const controller = new AbortController();
@@ -64,19 +66,30 @@ async function searchTracks(keyword, lang = 'zh') {
   const cached = cache.get(cacheKey);
   if (cached && cached.expires > Date.now()) return { tracks: cached.tracks };
 
-  // 搜索顺序：中文环境先中国区，不够再补美国区；英文环境美国区优先
-  // （含中文关键词时即使 lang=en 也兜底补搜一次中国区）
-  const order = lang === 'zh' ? ['cn', 'us'] : ['us'];
-  if (lang !== 'zh' && hasCJK(q)) order.push('cn');
+  // 搜索策略（实测结论）：
+  //  - Apple Music 中国区对纯中文关键词基本返回 0 结果
+  //  - 美国区 artistTerm 支持「中文歌手名」精确匹配，且收录大量华语歌
+  // 顺序：精确歌手匹配优先 → 中国区普通搜索 → 美国区普通搜索兜底
+  const steps = lang === 'zh'
+    ? [
+        { country: 'us', attribute: 'artistTerm' },
+        { country: 'cn' },
+        { country: 'us' },
+      ]
+    : [
+        { country: 'us', attribute: 'artistTerm' },
+        { country: 'us' },
+      ];
+  if (lang !== 'zh' && hasCJK(q)) steps.push({ country: 'cn' });
 
   let tracks = [];
-  for (const country of order) {
+  for (const step of steps) {
     try {
-      tracks = tracks.concat(await queryItunes(q, country));
+      tracks = tracks.concat(await queryItunes(q, step.country, step.attribute));
     } catch (err) {
-      console.warn(`[music] ${country} 区搜索失败:`, err.message);
+      console.warn(`[music] ${step.country}${step.attribute ? '/artistTerm' : ''} 搜索失败:`, err.message);
     }
-    // 主源已足够，不必再请求备用区
+    // 精确歌手匹配或主源已足够时，不再请求后续步骤
     if (tracks.length >= 8) break;
   }
 

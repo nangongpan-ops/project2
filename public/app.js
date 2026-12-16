@@ -36,6 +36,8 @@ const I18N = {
     musicSearchBtn: '搜一下',
     musicSearching: '翻唱片中...',
     musicNoResult: '没搜到，换个词吧（或者怪品味太独特）',
+    musicUse: '选用这首歌',
+    musicNoPreview: '这首没有试听片段',
     musicDisabled: '管理员把点唱机锁上了 🔒',
     musicSelectedPrefix: '已选',
     musicClear: '不要了',
@@ -98,6 +100,8 @@ const I18N = {
     musicSearchBtn: 'Find it',
     musicSearching: 'Digging through records...',
     musicNoResult: 'Nothing found — try another word (or blame your exquisite taste)',
+    musicUse: 'Use this song',
+    musicNoPreview: 'No preview available for this track',
     musicDisabled: 'The admin locked the jukebox 🔒',
     musicSelectedPrefix: 'Picked',
     musicClear: 'Nah',
@@ -797,22 +801,18 @@ function renderMusicResults() {
   box.innerHTML = tracks.map((track, idx) => {
     const key = `search-${idx}`;
     const isPlaying = state.currentPlayingKey === key && state.currentAudio && !state.currentAudio.paused;
-    const cover = safeHttpUrl(track.cover);
     const preview = safeHttpUrl(track.previewUrl);
     return `
-      <div class="track-row" data-action="select-track" data-idx="${idx}">
-        <div class="track-cover ${cover ? '' : 'track-cover-fallback'}">
-          ${cover ? `<img src="${escapeHtml(cover)}" alt="" loading="lazy">` : '🎵'}
-        </div>
+      <div class="track-row ${isPlaying ? 'is-playing-row' : ''}"
+           data-action="preview" data-key="${escapeHtml(key)}" data-url="${escapeHtml(preview || '')}"
+           title="${preview ? t('musicPreview') : t('musicNoPreview')}">
+        <div class="track-cover track-cover-fallback" aria-hidden="true">🎵</div>
         <div class="track-meta">
           <div class="track-title">${escapeHtml(track.title)}</div>
           <div class="track-artist">${escapeHtml(track.artist || '')}</div>
         </div>
-        ${preview
-          ? `<button type="button" class="play-btn ${isPlaying ? 'is-playing' : ''}"
-               data-action="preview" data-key="${escapeHtml(key)}" data-url="${escapeHtml(preview)}"
-               aria-label="${isPlaying ? t('musicPause') : t('musicPreview')}">${getPlayIcon(isPlaying)}</button>`
-          : ''}
+        <button type="button" class="track-use-btn" data-action="select-track" data-idx="${idx}"
+                title="${t('musicUse')}">✓</button>
       </div>`;
   }).join('');
 }
@@ -874,7 +874,10 @@ function syncAudioUI() {
 
 function toggleAudio(key, url) {
   const safe = safeHttpUrl(url);
-  if (!safe) return;
+  if (!safe) {
+    toast(t('musicNoPreview'));
+    return;
+  }
 
   if (state.currentPlayingKey === key && state.currentAudio) {
     if (state.currentAudio.paused) state.currentAudio.play().catch(() => {});
@@ -886,9 +889,15 @@ function toggleAudio(key, url) {
   if (state.currentAudio) {
     state.currentAudio.pause();
     state.currentAudio.currentTime = 0;
+    if (state.currentAudio.parentNode) state.currentAudio.parentNode.removeChild(state.currentAudio);
   }
 
+  // iOS Safari / 微信内置浏览器要求 play() 必须在用户手势调用栈内同步触发，
+  // 且把 audio 元素挂进 DOM 后播放成功率显著更高
   const audio = new Audio(safe);
+  audio.preload = 'auto';
+  audio.setAttribute('playsinline', '');
+  document.body.appendChild(audio);
   state.currentAudio = audio;
   state.currentPlayingKey = key;
   audio.addEventListener('play', syncAudioUI);
@@ -899,7 +908,14 @@ function toggleAudio(key, url) {
     state.currentPlayingKey = null;
     syncAudioUI();
   });
-  audio.play().catch(() => { state.currentPlayingKey = null; syncAudioUI(); });
+  try {
+    audio.load();
+  } catch { /* 部分 WebView 不支持，忽略 */ }
+  audio.play().catch(() => {
+    toast(t('musicPlayFail'));
+    state.currentPlayingKey = null;
+    syncAudioUI();
+  });
   syncAudioUI();
 }
 
