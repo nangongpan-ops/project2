@@ -817,6 +817,20 @@ function renderMusicResults() {
   }).join('');
 }
 
+/** 手机端悬浮按钮：平滑滚回发布表单并聚焦输入框 */
+function focusComposer() {
+  const composer = document.querySelector('.composer');
+  if (composer) composer.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  setTimeout(() => {
+    const content = document.getElementById('content');
+    if (content) {
+      content.focus({ preventScroll: true });
+      const end = content.value.length;
+      try { content.setSelectionRange(end, end); } catch { /* 部分浏览器不支持 */ }
+    }
+  }, 450);
+}
+
 async function searchMusic() {
   const input = document.getElementById('musicSearchInput');
   const box = document.getElementById('musicSearchResults');
@@ -1179,6 +1193,7 @@ function bindEvents() {
       case 'toggle-lang': toggleLanguage(); break;
       case 'toggle-theme': toggleTheme(); break;
       case 'submit-message': submitMessage(); break;
+      case 'mobile-compose': focusComposer(); break;
       case 'search-music': searchMusic(); break;
       case 'select-track': selectTrack(Number(idx)); break;
       case 'clear-track': clearTrack(); break;
